@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jarvis — mera personal assistant</title>
+<meta name="claude:search" content="Jarvis is a personal AI assistant page. You chat or speak in Hinglish, Hindi or English, and it answers, keeps tasks and notes, sets timers and gives website links. It has a glowing reactor orb and a chat view.">
+<style>
+:root{--bg:#eef4f8;--card:#fff;--ink:#0d2236;--mute:#526a80;--line:#c8d8e4;--arc:#0077a8;--me:#d5ecf6;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#07182a;--card:#0e253d;--ink:#e3f3fc;--mute:#8fadc4;--line:#1f4364;--arc:#4fd8ff;--me:#14405c;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#07182a;--card:#0e253d;--ink:#e3f3fc;--mute:#8fadc4;--line:#1f4364;--arc:#4fd8ff;--me:#14405c;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Exo,system-ui,sans-serif}
+main{height:100%;max-width:640px;margin:auto;display:flex;flex-direction:column;padding:12px;gap:10px}
+header{display:flex;align-items:center;gap:12px}h1{margin:0;font-size:1.4rem}
+#status{color:var(--mute);font-size:.85rem}
+#orb{width:56px;height:56px;border-radius:50%;border:3px double var(--arc);background:radial-gradient(circle,var(--arc) 0 24%,transparent 28% 48%,var(--arc) 50% 55%,transparent 58%);box-shadow:0 0 16px var(--arc);flex:none}
+.busy #orb{animation:p 1s infinite alternate}@keyframes p{to{transform:scale(1.12);box-shadow:0 0 30px var(--arc)}}
+@media (prefers-reduced-motion:reduce){.busy #orb{animation:none}}
+nav{display:flex;gap:6px}
+button{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--arc);color:var(--arc)}
+nav button{flex:1;padding:6px}
+section{flex:1;overflow-y:auto;min-height:0}
+.msg{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;width:fit-content;max-width:90%}
+.me{background:var(--me);margin-left:auto}a{color:var(--arc)}
+.row{display:flex;gap:6px}input{flex:1;min-width:0;font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+li{margin-bottom:6px;overflow-wrap:anywhere}li button{padding:0 8px;margin-left:8px}
+</style>
+</head>
+<body>
+<main>
+<header><div id="orb"></div><div><h1>Jarvis</h1><div id="status">Taiyaar hoon</div></div></header>
+<nav>
+<button data-v="chat" aria-pressed="true">Chat</button>
+<button data-v="data" aria-pressed="false">Meri list</button>
+<button id="voice" aria-pressed="false">Awaaz: band</button>
+<button id="clear">Chat saaf</button>
+</nav>
+<section id="chat" aria-live="polite"></section>
+<section id="data" hidden>
+<h3>Mera naam</h3><div class="row"><input id="name" placeholder="Apna naam likhiye"></div>
+<h3>Kaam</h3><ul id="tasks"></ul>
+<h3>Yaad rakhi baatein</h3><ul id="facts"></ul>
+</section>
+<div class="row" style="overflow-x:auto;flex:none">
+<button data-p="Website banao: ">Website banao</button><button data-p="App banao: ">App banao</button><button data-p="Jankari do: ">Jankari</button>
+</div>
+<div class="row">
+<button id="mic" aria-label="Bolkar likhein">🎤</button>
+<input id="in" placeholder="Jarvis se kuch bhi puchiye" aria-label="Sawaal">
+<button id="send">Bhejo</button>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let S={name:'',tasks:[],facts:[],chat:[],voice:false};
+try{Object.assign(S,JSON.parse(localStorage.getItem('jarvis'))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem('jarvis',JSON.stringify(S))}catch(e){}};
+let sample=null,busy=false;
+const ready=window.claude?claude.use('sample').then(s=>sample=s).catch(()=>{}):Promise.resolve();
+
+function bubble(text,me){const d=document.createElement('div');d.className='msg'+(me?' me':'');d.textContent=text;$('chat').append(d);$('chat').scrollTop=1e9;return d}
+function say(text){bubble(text);S.chat.push({role:'assistant',content:text});save();speak(text)}
+function speak(t){if(!S.voice||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='hi-IN';speechSynthesis.speak(u)}catch(e){}}
+function lists(){
+ for(const k of ['tasks','facts']){const ul=$(k);ul.textContent='';
+  S[k].forEach((t,i)=>{const li=document.createElement('li'),b=document.createElement('button');li.textContent=t;b.textContent='Hatao';b.onclick=()=>{S[k].splice(i,1);save();lists()};li.append(b);ul.append(li)});
+  if(!S[k].length)ul.textContent=k==='tasks'?'Boliye: "kaam jodo doodh laana"':'Boliye: "yaad rakho mujhe chai pasand hai"'}
+}
+function addItem(k,t){t=String(t||'').trim();if(!t)throw new Error('empty');S[k].push(t);save();lists();return 'saved'}
+function timer(min,label){const m=Number(min);if(!(m>0&&m<=1440))throw new Error('1-1440 minutes');setTimeout(()=>say('⏰ Samay ho gaya: '+(label||'timer')),m*60000);return 'timer set, page khula rahna chahiye'}
+function link(url){let u;try{u=new URL(url)}catch(e){throw new Error('bad url')}if(u.protocol!=='https:')throw new Error('https only');const a=document.createElement('a');a.href=u.href;a.target='_blank';a.rel='noopener';a.textContent='Kholne ke liye dabaiye: '+u.hostname;const d=bubble('');d.append(a);return 'link shown to user'}
+
+function show(href,label){const a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener';a.textContent=label;bubble('').append(a)}
+function contact(kind,number,text){
+ const n=String(number||'').replace(/[^\d+]/g,''),t=encodeURIComponent(text||'');
+ if(n.replace('+','').length<3)throw new Error('phone number needed, ask the user');
+ if(kind==='call')show('tel:'+n,'📞 Call karein: '+n);
+ else if(kind==='sms')show('sms:'+n+'?body='+t,'✉️ SMS bhejein: '+n);
+ else{let w=n.replace('+','');if(w.length===10)w='91'+w;show('https://wa.me/'+w+'?text='+t,'💬 WhatsApp kholein: +'+w)}
+ return 'button shown; user must tap it and press send/call';
+}
+function alarm(time,label){
+ const m=/^(\d{1,2}):(\d{2})$/.exec(time||'');
+ if(!m||m[1]>23||m[2]>59)throw new Error('use 24-hour HH:MM');
+ const d=new Date();d.setHours(+m[1],+m[2],0,0);if(d<=new Date())d.setDate(d.getDate()+1);
+ setTimeout(()=>{say('⏰ Alarm: '+(label||time));beep()},d-new Date());
+ return 'alarm set inside this page only; page must stay open';
+}
+let ac;
+function beep(){try{ac=ac||new AudioContext();const o=ac.createOscillator();o.connect(ac.destination);o.frequency.value=880;o.start();o.stop(ac.currentTime+1.5)}catch(e){}}
+const live=/mausam|weather|news|khabar|samachar|score|bhav|price|taaza|latest/i;
+async function search(q,out){
+ const lim=await sample.limits();
+ if(!lim.webSearch){out.textContent='Yahan live search uplabdh nahi hai.';return}
+ const r=await sample('Search the web and answer briefly in the language of the question, plain text. Today: '+new Date().toDateString()+'. Question: '+q,{webSearch:true,cache:false,onText:({text})=>{out.textContent=text}});
+ out.textContent=r.text;S.chat.push({role:'assistant',content:r.text});save();speak(r.text);
+ (r.sources||[]).slice(0,3).forEach(x=>{if(/^https?:/.test(x.url))show(x.url,x.title||x.url)});
+}
+
+let lastCode='';
+const wantsBuild=q=>/(website|web ?page|\bapp\b|game|calculator)/i.test(q)&&/\b(banao|bana ?do|bana ?dijiye|make|create|build)\b/i.test(q);
+async function build(q,out){
+ const edit=/^badlo/i.test(q)&&lastCode;
+ out.textContent='Code likh raha hoon, thoda rukiye…';
+ const r=await sample('Write one complete self-contained HTML file (inline CSS and JS, no external files, mobile friendly, under 150 lines). Reply with only the code. '+(edit?'Change this file as asked: '+q+'\n\n'+lastCode:'Request: '+q),{cache:false});
+ if(r.truncated){out.textContent='Code poora nahi ban paya. Thoda chhota ya saral version maangiye.';return}
+ lastCode=r.text.replace(/^\s*```\w*\s*|\s*```\s*$/g,'');
+ out.textContent='Ban gaya. Badlav ke liye likhiye: "badlo: rang neela karo"';
+ const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.title='Preview';f.srcdoc=lastCode;f.style.cssText='width:100%;height:360px;flex:none;border:1px solid var(--line);border-radius:12px;background:#fff';
+ const b=document.createElement('button');b.textContent='Code copy karein';const code=lastCode;
+ b.onclick=async()=>{try{await navigator.clipboard.writeText(code);b.textContent='Copy ho gaya'}catch(e){const t=document.createElement('textarea');t.value=code;t.style.cssText='width:100%;height:200px';b.after(t);t.select();b.textContent='Neeche se copy karein'}};
+ $('chat').append(f,b);$('chat').scrollTop=1e9;
+}
+
+const str={type:'string'};
+const tool=(name,description,props,execute)=>({name,description,inputSchema:{type:'object',properties:props,required:Object.keys(props)},execute});
+const tools=[
+ tool('add_task','Add a to-do item',{text:str},a=>addItem('tasks',a.text)),
+ tool('remember','Save a fact the user asks to remember',{text:str},a=>addItem('facts',a.text)),
+ tool('set_timer','Start a countdown timer',{minutes:{type:'number'},label:str},a=>timer(a.minutes,a.label)),
+ tool('contact','Prepare a phone call, SMS or WhatsApp message. kind is call, sms or whatsapp; text may be empty',{kind:str,number:str,text:str},a=>contact(a.kind,a.number,a.text)),
+ tool('set_alarm','Set an alarm at a 24-hour HH:MM time',{time:str,label:str},a=>alarm(a.time,a.label)),
+ tool('show_link','Show a clickable https link (website, YouTube or Google search)',{url:str},a=>link(a.url))
+];
+
+/* Works even without AI */
+function local(q){
+ let m;
+ if(/^(time|samay|kitne baje)/i.test(q))return 'Abhi '+new Date().toLocaleTimeString('hi-IN')+' baje hain.';
+ if(/^(date|aaj ki (date|tarikh))/i.test(q))return new Date().toLocaleDateString('hi-IN',{dateStyle:'full'});
+ if(m=q.match(/^kaam jodo (.+)/i)){addItem('tasks',m[1]);return 'Kaam list mein jod diya.'}
+ if(m=q.match(/^yaad rakho (.+)/i)){addItem('facts',m[1]);return 'Yaad rakh liya.'}
+ if(m=q.match(/^timer (\d+)/i)){try{timer(m[1]);return m[1]+' minute ka timer chalu.'}catch(e){return 'Timer 1 se 1440 minute ka rakhiye.'}}
+}
+async function ask(){
+ const q=$('in').value.trim();if(!q||busy)return;
+ $('in').value='';bubble(q,true);S.chat.push({role:'user',content:q});save();
+ const quick=local(q);if(quick){say(quick);return}
+ busy=true;document.body.className='busy';$('status').textContent='Soch raha hoon…';
+ const out=bubble('…');
+ try{
+  await ready;
+  if(!sample)throw {code:'none'};
+  if(wantsBuild(q)||(/^badlo/i.test(q)&&lastCode)){await build(q,out);busy=false;document.body.className='';$('status').textContent='Taiyaar hoon';return}
+  if(live.test(q)){await search(q,out);busy=false;document.body.className='';$('status').textContent='Taiyaar hoon';return}
+  const sys='You are Jarvis, a personal assistant. Reply briefly in the user\'s language (Hinglish by default). Use tools to do what is asked; never claim an action you cannot do (controlling phone settings or other apps, payments, bookings). For calls and messages use the contact tool; for bookings show a link. Plain text, no markdown. If asked for information (jankari, batao, explain), give a clear, detailed answer with short points. User name: '+(S.name||'unknown')+'. Tasks: '+JSON.stringify(S.tasks)+'. Saved facts: '+JSON.stringify(S.facts)+'. Now: '+new Date().toString();
+  const history=S.chat.slice(-12);
+  while(history.length&&history[0].role!=='user')history.shift();
+  const msgs=[{role:'user',content:sys},{role:'assistant',content:'Ji, samajh gaya.'}];
+  for(const m of history){const p=msgs[msgs.length-1];if(p.role===m.role)p.content+='\n'+m.content;else msgs.push({role:m.role,content:m.content})}
+  const opts={cache:false,onText:({text})=>{out.textContent=text}};
+  let r;
+  try{r=await sample(msgs,{...opts,tools})}catch(e){if(e&&(e.code==='rate_limited'||e.code==='not_granted'))throw e;r=await sample(msgs,opts)}
+  out.textContent=r.text;S.chat.push({role:'assistant',content:r.text});save();speak(r.text);
+ }catch(e){
+  out.textContent=e&&e.code==='rate_limited'?'Limit ho gayi, thodi der baad puchiye.':'AI jawab abhi nahi mil pa raha (wajah: '+((e&&e.code)||'unknown')+'). Is page ko Claude mein kholkar permission dijiye. "time", "date", "kaam jodo", "yaad rakho", "timer 5" phir bhi chalenge.';
+ }
+ busy=false;document.body.className='';$('status').textContent='Taiyaar hoon';
+}
+$('send').onclick=()=>{try{ac=ac||new AudioContext()}catch(e){}ask()};$('in').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)ask()};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-v]').forEach(x=>{x.setAttribute('aria-pressed',x===b);$(x.dataset.v).hidden=x!==b})});
+const vb=()=>{$('voice').setAttribute('aria-pressed',S.voice);$('voice').textContent='Awaaz: '+(S.voice?'chalu':'band')};
+$('voice').onclick=()=>{S.voice=!S.voice;save();vb();if(!S.voice&&window.speechSynthesis)speechSynthesis.cancel()};
+$('clear').onclick=()=>{S.chat=[];save();$('chat').textContent='';bubble('Chat saaf ho gayi.')};
+$('name').value=S.name;$('name').oninput=()=>{S.name=$('name').value;save()};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR)$('mic').hidden=true;else $('mic').onclick=()=>{const r=new SR();r.lang='hi-IN';r.onresult=e=>{$('in').value=e.results[0][0].transcript;ask()};r.onerror=()=>{$('status').textContent='Mic yahan nahi chal raha, type kijiye'};r.onend=()=>{if(!busy&&$('status').textContent==='Sun raha hoon…')$('status').textContent='Taiyaar hoon'};try{r.start();$('status').textContent='Sun raha hoon…'}catch(e){}};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{$('in').value=b.dataset.p;$('in').focus()});
+lists();vb();
+if(S.chat.length)S.chat.forEach(m=>bubble(m.content,m.role==='user'));else bubble('Namaste! Main Jarvis hoon. Kuch bhi puchiye, ya boliye "timer 5".');
+</script>
+</body>
+</html>
